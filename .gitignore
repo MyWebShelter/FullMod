@@ -1,0 +1,9 @@
+# Derleme çıktıları
+build/
+dist/
+
+# macOS
+.DS_Store
+
+# Derleme anında üretilir (build.sh / make-installer.sh)
+Sources/BuildInfo.swift

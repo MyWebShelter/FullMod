@@ -1,0 +1,207 @@
+# FullMod
+
+<a href="https://github.com/MyWebShelter/FullMod/releases/latest/download/FullMod-1.1.pkg">
+  <img src="assets/indir.png" alt="Mac için indir, FullMod 1.1 (.pkg)" width="620">
+</a>
+
+İlk açılışta macOS uyarı verirse: [nasıl aşılır](#apple-tarafından-doğrulanamadı-uyarısı)
+
+macOS menü çubuğundan sıcaklık, fan, güç ve sistem yükü takibi, ayrıca fan kademesi
+kontrolü. Apple Silicon için yazıldı.
+
+> **English:** menu-bar temperature / fan / power monitor with manual fan control for Apple
+> Silicon Macs. See [English](#english) below.
+
+<img src="assets/menubar.png" alt="Menü çubuğunda sıcaklık ve fan devri" width="100%">
+
+<p align="center">
+  <img src="assets/menu.png" alt="FullMod menüsü ve fan kademesi" width="62%">
+</p>
+
+<p align="center">
+  <img src="assets/glow.png" alt="Şarj çerçevesi yeşil: fişte, %80 üstü" width="49%">
+  <img src="assets/glow-red.png" alt="Şarj çerçevesi kırmızı: pilde, %20 altı" width="49%">
+</p>
+
+Şarj çerçevesi: fişteyken %80 üstünde yeşil, pildeyken %20 altında kırmızı.
+
+*Ekran görüntüleri temsilîdir: arayüz birebir, değerler örnek.*
+
+---
+
+## Ne yapıyor
+
+| | |
+|---|---|
+| **Menü çubuğu** | Sıcaklık, fan devri, CPU, bellek, GPU ve ağ. Her alan ayrı ayrı açılıp kapanır |
+| **Fan kademesi** | Otomatik (sistem varsayılanı) · Orta · Tam güç |
+| **Sıcaklığa göre otomatik** | Serin (70° orta / 85° tam) · Dengeli (80° / 90°) · Sessiz (88° / 95°). Histerezisli, fan sürekli inip çıkmaz |
+| **Şarj çerçevesi** | %80+ fişteyken ekran kenarı yeşil, %20− pildeyken kırmızı; 1 sn'lik yumuşak geçiş |
+| **Tüm sensörler** | Makinedeki bütün sıcaklık sensörleri alt menüde |
+| **Güncelleme sıklığı** | Menüden ayarlanır |
+| **Girişte başlat** | Menüden açılır/kapanır |
+
+Sıcaklıklar `IOHIDEventSystem` üzerinden okunur (root gerekmez). Fan devri, güç değerleri
+ve fan kontrolü SMC üzerinden yapılır.
+
+## Gereksinimler
+
+- Apple Silicon Mac (arm64)
+- macOS 13 veya üstü
+- Xcode Command Line Tools (`xcode-select --install`), yalnızca kaynaktan derleyeceksen
+
+## Kurulum
+
+### Hazır paketle (kolay yol)
+
+**[⬇ FullMod 1.1 indir (.pkg, 129 KB)](https://github.com/MyWebShelter/FullMod/releases/latest/download/FullMod-1.1.pkg)**. İndir, çift tıkla, bitti.
+Eski sürümler [sürümler sayfasında](https://github.com/MyWebShelter/FullMod/releases). Paket uygulamayı `/Applications` altına kurar, fan
+yardımcısını yükler ve girişte otomatik başlatmayı ayarlar.
+
+### "Apple tarafından doğrulanamadı" uyarısı
+
+Paket **ad-hoc imzalı**, Apple tarafından notarize edilmiş değil. O damga yılda 99 $'lık
+bir geliştirici hesabı istiyor. Çoğu Mac'te ilk açılışta uyarı çıkar; üç yoldan biri yeter:
+
+1. **Sağ tık → Aç** (en kolay). Çift tıklama; sağ tıkla ya da Control basılı tıkla, *Aç*
+   de, çıkan uyarıdaki *Aç* düğmesine bas.
+2. **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** (macOS 15 ve üstünde genelde
+   bu gerekir). Önce bir kez çift tıkla, uyarıyı kapat, sonra ayarlara git.
+3. **Karantina etiketini sil** (son çare):
+   ```
+   xattr -d com.apple.quarantine ~/Downloads/FullMod-1.1.pkg
+   ```
+
+Ne indirdiğinden emin olmak için üç yol var, üçü de açık:
+
+```
+shasum -a 256 ~/Downloads/FullMod-1.1.pkg
+```
+
+Çıkan özet, sürüm notlarındaki SHA-256 ile aynı olmalı. [VirusTotal taraması](https://www.virustotal.com/gui/file/ed6642c456dc5d2fac894339d88b16a2c37fd8277df55017e1008e6e7b6c573d). Ya da kaynağı okuyup `bash build.sh` ile kendin derle.
+
+### Kaynaktan derleyerek
+
+```bash
+git clone https://github.com/MyWebShelter/FullMod.git
+cd FullMod
+bash build.sh          # derler, /Applications altına kurar, girişte başlatmayı ayarlar
+sudo ./install-helper.sh   # fan kontrolü için root yardımcısı
+```
+
+Kendi `.pkg` dosyanı üretmek için: `bash make-installer.sh` → `dist/FullMod-1.1.pkg`
+
+## Sistemde ne değişiyor
+
+| Ne | Nerede |
+|---|---|
+| Uygulama | `/Applications/FullMod.app` |
+| Girişte başlatma | `~/Library/LaunchAgents/com.fullmod.agent.plist` |
+| Root yardımcı | `/usr/local/libexec/fullmodd` |
+| LaunchDaemon | `/Library/LaunchDaemons/com.fullmod.helper.plist` |
+| Komut soketi | `/var/run/fullmod.sock` (root:admin, 0660) |
+| Ayarlar | `defaults` alanı `com.fullmod.app` |
+
+Uygulama internete çıkmaz, telemetri toplamaz, hiçbir veriyi dışarı göndermez.
+
+## Kaldırma
+
+Yalnızca fan kontrolünü kaldırmak (fan sisteme geri döner):
+
+```bash
+sudo ./uninstall-helper.sh
+```
+
+Her şeyi kaldırmak:
+
+```bash
+sudo /Applications/FullMod.app/Contents/Resources/uninstall-helper.sh
+launchctl bootout gui/$(id -u)/com.fullmod.agent
+rm -rf /Applications/FullMod.app
+rm -f ~/Library/LaunchAgents/com.fullmod.agent.plist
+defaults delete com.fullmod.app
+```
+
+## Root yardımcı neden gerekiyor
+
+SMC'ye yazmak root ister, uygulama ise normal kullanıcı olarak çalışır. Yazma yetkisi
+tek bir küçük daemon'da toplandı; uygulama ona Unix soketi üzerinden `auto` / `rpm N` /
+`status` komutları yollar. Yalnızca `F0md` ve `F0Tg` anahtarlarına yazılır, başka
+hiçbir SMC anahtarına dokunulmaz.
+
+Apple Silicon firmware'i tek seferlik fan komutunu ~1 saniye içinde geri alır, bu yüzden
+daemon hedefi saniyede bir yeniden yazar. Uygulamadan 30 saniye haber gelmezse (çökme,
+çıkış, uyku) fan sistem otomatiğine döner. Yani FullMod ölürse fanın kontrolü sende
+kalmaz, macOS'a geri geçer.
+
+## Uyarı
+
+Fanı elle tam güce almak makineyi soğutur ama gürültü ve aşınma pahasına. Fanı düşük
+tutmak ise ısınmaya yol açabilir. FullMod fan devrini yalnızca firmware'in izin verdiği
+min–max aralığında değiştirir, ama yine de ne yaptığını bilerek kullan. Yazılım
+olduğu gibi, garantisiz sunulur.
+
+## Proje yapısı
+
+```
+Sources/          menü çubuğu uygulaması (AppKit, Swift)
+  AppDelegate     menü, ölçüm döngüsü, ayarlar
+  Sensors         IOHIDEventSystem sıcaklık okuma
+  SMC             SMC anahtar okuma/yazma
+  FanControl      yardımcıya soket üzerinden komut
+  FanRule         sıcaklığa göre kademe kuralları (histerezis)
+  EdgeGlow        ekran kenarı şarj çerçevesi
+  Battery / GPU / Network / SystemLoad
+Helper/main.swift root daemon: soketi dinler, SMC'ye yazar, watchdog
+build.sh          derle + kur
+make-installer.sh .pkg üret
+```
+
+---
+
+## English
+
+**FullMod** is a macOS menu-bar monitor for temperature, fan RPM, power, CPU, memory, GPU
+and network, with manual fan-speed control. Built for Apple Silicon, developed on a
+Mac17,2 · Apple M5.
+
+- Temperatures are read through `IOHIDEventSystem` (no root needed); fan RPM, power and
+  fan control go through the SMC.
+- Fan modes: **Auto** (system default) · **Medium** · **Full**, plus a temperature-driven
+  rule with hysteresis (Cool / Balanced / Quiet).
+- A charge frame glows around the screen: green when plugged in above 80%, red on battery
+  below 20%.
+- No network access, no telemetry, nothing leaves your machine.
+
+**Install:** download `FullMod-1.1.pkg` from
+[Releases](https://github.com/MyWebShelter/FullMod/releases) and double-click it. The package
+is ad-hoc signed and **not notarized**, so Gatekeeper will warn on first launch.
+Right-click → Open, or allow it in System Settings → Privacy & Security.
+
+**Build from source:** `bash build.sh` then `sudo ./install-helper.sh`.
+
+**Why a root helper:** writing to the SMC requires root. All write access lives in one
+small daemon; the app talks to it over a Unix socket (`auto` / `rpm N` / `status`). Only
+the `F0md` and `F0Tg` keys are ever written. Apple Silicon firmware reverts one-off fan
+commands within ~1 second, so the daemon rewrites the target once per second, and if the
+app goes quiet for 30 seconds the fan returns to system control.
+
+**Uninstall:** `sudo ./uninstall-helper.sh` for fan control only, or see the Turkish
+section above for a full removal.
+
+Provided as-is, without warranty. Changing fan behaviour is at your own risk.
+
+## Nasıl yazıldı
+
+FullMod yapay zeka yardımıyla yazıldı. Fikir, yön ve testler benden, kodun büyük kısmı
+yapay zekayla birlikte çıktı. Bunu saklamaya gerek görmüyorum; nasıl yazıldığından çok
+ne yaptığı ve ne yapmadığı önemli, o yüzden kaynak kodun tamamı burada. İncele, değiştir,
+kendin derle.
+
+*Written with the help of AI. Direction and testing mine, most of the code came out of
+working with an AI assistant. The full source is here; read it, change it, build it
+yourself.*
+
+---
+
+MIT lisanslı · [mywebshelter.com](https://mywebshelter.com)
