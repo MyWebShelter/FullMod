@@ -136,15 +136,65 @@ final class SensorReader {
 
         // Fan sayısı sabittir, bir kez okumak yeterli.
         fanCount = Int(SMC.shared.readNumber("FNum") ?? 0)
+
+        // SMC'deki çekirdek (Tp = performans, Te = verimlilik) ve GPU (Tg) sıcaklık anahtarları.
+        // SMC okuması HID'den ~6 kat hızlı; menü çubuğundaki çip değeri buradan gelir.
+        for key in SMC.shared.allKeys() {
+            guard key.hasPrefix("Tp") || key.hasPrefix("Te") || key.hasPrefix("Tg"),
+                  let value = SMC.shared.readNumber(key), value > 1, value < 150 else { continue }
+            if key.hasPrefix("Tg") { gpuKeys.append(key) } else { coreKeys.append(key) }
+        }
     }
 
-    var sensorCount: Int { services.count }
+    private var coreKeys: [String] = []
+    private var gpuKeys: [String] = []
+
+    private func readSMCTemperatures(_ keys: [String], label: String, into snapshot: inout Snapshot) {
+        for key in keys {
+            guard let value = SMC.shared.readNumber(key), value > 1, value < 150 else { continue }
+            snapshot.temperatures.append(TemperatureReading(name: "\(label) \(key)", celsius: value))
+        }
+    }
+
     var detectedFanCount: Int { fanCount }
 
-    func read() -> Snapshot {
+    enum Detail { case headline, summary, all }
+
+    /// Yalnızca menü çubuğundaki değeri (çip sıcaklığı) veren sensörler.
+    private lazy var headlineIndices: [Int] = names.indices.filter { index in
+        let n = names[index]
+        return n.contains("tdie") || n.contains("MTR Temp Sensor") || n.hasPrefix("pACC") || n.hasPrefix("eACC")
+            || n.contains("CPU") || n.contains("SOC") || n.contains("GPU")
+    }
+
+    /// Çip / kart / SSD / pil özetine giren sensörler. Her sensörü okumak ~0,4 ms,
+    /// yüz küsur sensörde 45 ms ediyor; o yüzden tam liste yalnızca istendiğinde okunur.
+    private lazy var summaryIndices: [Int] = names.indices.filter { index in
+        let n = names[index]
+        return headlineIndices.contains(index) || n.contains("tdev") || n.contains("NAND") || n.contains("SSD")
+            || n.localizedCaseInsensitiveContains("battery") || n.localizedCaseInsensitiveContains("gas gauge")
+    }
+
+    /// Fanın alt/üst sınırı sabittir; bir kez okunur.
+    private var fanRange: [Int: (min: Double?, max: Double?)] = [:]
+
+    func read(_ detail: Detail = .summary) -> Snapshot {
         var snapshot = Snapshot()
 
-        for (index, service) in services.enumerated() {
+        // Çip sıcaklığı: SMC varsa oradan (hızlı), yoksa HID'in tdie sensörlerinden.
+        readSMCTemperatures(coreKeys, label: "CPU çekirdek", into: &snapshot)
+        let indices: [Int]
+        switch detail {
+        case .headline: indices = coreKeys.isEmpty ? headlineIndices : []
+        case .summary:
+            readSMCTemperatures(gpuKeys, label: "GPU", into: &snapshot)
+            indices = coreKeys.isEmpty ? summaryIndices : summaryIndices.filter { !headlineIndices.contains($0) }
+        case .all:
+            readSMCTemperatures(gpuKeys, label: "GPU", into: &snapshot)
+            indices = Array(services.indices)
+        }
+        for index in indices {
+            let service = services[index]
             guard let event = IOHIDServiceClientCopyEvent(service, kIOHIDEventTypeTemperature, 0, 0) else { continue }
             let value = IOHIDEventGetFloatValue(event, Int32(kIOHIDEventTypeTemperature << 16))
             Unmanaged<AnyObject>.fromOpaque(event).release()
@@ -156,10 +206,14 @@ final class SensorReader {
 
         for index in 0..<fanCount {
             guard let rpm = SMC.shared.readNumber("F\(index)Ac") else { continue }
+            var range = fanRange[index] ?? (nil, nil)
+            if range.min == nil { range.min = SMC.shared.readNumber("F\(index)Mn") }
+            if range.max == nil { range.max = SMC.shared.readNumber("F\(index)Mx") }
+            fanRange[index] = range
             snapshot.fans.append(FanReading(index: index,
                                             rpm: rpm,
-                                            minRPM: SMC.shared.readNumber("F\(index)Mn"),
-                                            maxRPM: SMC.shared.readNumber("F\(index)Mx"),
+                                            minRPM: range.min,
+                                            maxRPM: range.max,
                                             targetRPM: SMC.shared.readNumber("F\(index)Tg")))
         }
 

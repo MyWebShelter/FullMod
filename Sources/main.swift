@@ -11,7 +11,13 @@ if let bundleID = Bundle.main.bundleIdentifier {
     let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
         .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
     if let existing = others.first {
-        existing.activate()
+        // "FullMod --panel": çalışan kopyaya Kontrol Paneli'ni aç de.
+        if CommandLine.arguments.contains("--panel") {
+            DistributedNotificationCenter.default().postNotificationName(Notification.Name("com.fullmod.openPanel"),
+                                                                        object: nil, userInfo: nil, deliverImmediately: true)
+        } else {
+            existing.activate()
+        }
         exit(0)
     }
 }

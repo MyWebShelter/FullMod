@@ -6,7 +6,7 @@ set -euo pipefail
 APP_NAME="FullMod"
 BUNDLE_ID="com.fullmod.app"
 HELPER_NAME="fullmodd"
-VERSION="1.1"
+VERSION="2.0"
 TARGET="arm64-apple-macosx13.0"
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"

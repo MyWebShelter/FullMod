@@ -7,3 +7,6 @@ dist/
 
 # Derleme anında üretilir (build.sh / make-installer.sh)
 Sources/BuildInfo.swift
+
+# Yerel imza sertifikası adı (kişisel)
+.sign-identity

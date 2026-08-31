@@ -50,6 +50,7 @@ private let kSMCHandleYPCEvent: UInt32 = 2
 private let kSMCReadKey: UInt8 = 5
 private let kSMCGetKeyInfo: UInt8 = 9
 private let kSMCWriteKey: UInt8 = 6
+private let kSMCGetKeyFromIndex: UInt8 = 8
 
 final class SMC {
     static let shared = SMC()
@@ -75,26 +76,49 @@ final class SMC {
         let bytes: [UInt8]
     }
 
-    func read(_ key: String) -> RawValue? {
-        guard isOpen else { return nil }
-        let code = SMC.fourCharCode(key)
+    /// Anahtarın boyutu ve tipi değişmez; bir kez sorulur, sonra her okuma tek çağrı.
+    private var keyInfoCache: [UInt32: SMCKeyInfoData] = [:]
 
+    private func keyInfo(_ code: UInt32) -> SMCKeyInfoData? {
+        if let cached = keyInfoCache[code] { return cached }
         var info = SMCParamStruct()
         info.key = code
         info.data8 = kSMCGetKeyInfo
         guard let infoOut = call(info), infoOut.result == 0 else { return nil }
+        keyInfoCache[code] = infoOut.keyInfo
+        return infoOut.keyInfo
+    }
 
-        let size = Int(infoOut.keyInfo.dataSize)
+    func read(_ key: String) -> RawValue? {
+        guard isOpen else { return nil }
+        let code = SMC.fourCharCode(key)
+        guard let info = keyInfo(code) else { return nil }
+
+        let size = Int(info.dataSize)
         guard size > 0, size <= 32 else { return nil }
 
         var readInput = SMCParamStruct()
         readInput.key = code
-        readInput.keyInfo.dataSize = infoOut.keyInfo.dataSize
+        readInput.keyInfo.dataSize = info.dataSize
         readInput.data8 = kSMCReadKey
         guard let readOut = call(readInput), readOut.result == 0 else { return nil }
 
         let bytes = withUnsafeBytes(of: readOut.bytes) { Array($0.prefix(size)) }
-        return RawValue(type: SMC.fourCharString(infoOut.keyInfo.dataType), bytes: bytes)
+        return RawValue(type: SMC.fourCharString(info.dataType), bytes: bytes)
+    }
+
+    /// SMC'deki tüm anahtar adları (keşif için; bir kez çağrılır).
+    func allKeys() -> [String] {
+        guard isOpen, let count = readNumber("#KEY") else { return [] }
+        var keys: [String] = []
+        for index in 0..<Int(count) {
+            var input = SMCParamStruct()
+            input.data8 = kSMCGetKeyFromIndex
+            input.data32 = UInt32(index)
+            guard let out = call(input), out.result == 0 else { continue }
+            keys.append(SMC.fourCharString(out.key))
+        }
+        return keys
     }
 
     /// Anahtarı sayısal değere çevirir; tip bilinmiyorsa nil.

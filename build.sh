@@ -20,7 +20,7 @@ echo "→ Yapım bilgisi üretiliyor…"
 cat > "$SRC_DIR/BuildInfo.swift" <<INFO
 // build.sh tarafından her derlemede yeniden üretilir, elle düzenlemeyin.
 enum BuildInfo {
-    static let version = "1.1"
+    static let version = "2.0"
     static let buildNumber = "$(date +%Y%m%d%H%M)"
     static let date = "$(LC_ALL=tr_TR.UTF-8 date '+%-d %B %Y, %H:%M')"
     static let machine = "$(sysctl -n hw.model) · $(sysctl -n machdep.cpu.brand_string)"
@@ -29,9 +29,10 @@ enum BuildInfo {
 INFO
 
 echo "→ Uygulama derleniyor…"
-swiftc -O \
+swiftc -O -j10 -swift-version 5 \
     -target "$TARGET" \
     -framework AppKit -framework IOKit -framework CoreImage -framework QuartzCore \
+    -framework SystemConfiguration -framework Carbon \
     -o "$APP/Contents/MacOS/$APP_NAME" \
     "$SRC_DIR"/*.swift
 
@@ -55,18 +56,27 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleExecutable</key><string>$APP_NAME</string>
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.1</string>
+    <key>CFBundleShortVersionString</key><string>2.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSAppleEventsUsageDescription</key><string>Başlatıcı Terminal'de komut çalıştırmak, Temizlik Çöp'ü boşaltmak ve Safari geçmişini silmek için kullanır.</string>
+    <key>NSAccessibilityUsageDescription</key><string>Fare tekerleğini çevirmek, kırmızı çarpıyla uygulamayı kapatmak ve pano geçmişinden yapıştırmak için.</string>
 </dict>
 </plist>
 PLIST
 
-echo "→ İmzalanıyor (ad-hoc)…"
-codesign --force --sign - --timestamp=none "$APP/Contents/Resources/$HELPER_NAME"
-codesign --force --sign - --timestamp=none "$APP"
+# İmza: proje kökünde .sign-identity dosyası varsa (git'e girmez) içindeki sertifika adıyla,
+# yoksa ad-hoc. Kendi sertifikanla imzalarsan Erişilebilirlik izni derlemeler arasında kalır.
+IDENTITY="-"
+if [ -f "$ROOT/.sign-identity" ]; then
+    NAME="$(head -1 "$ROOT/.sign-identity")"
+    security find-identity -v -p codesigning 2>/dev/null | grep -q "$NAME" && IDENTITY="$NAME"
+fi
+echo "→ İmzalanıyor ($IDENTITY)…"
+codesign --force --sign "$IDENTITY" --timestamp=none "$APP/Contents/Resources/$HELPER_NAME"
+codesign --force --sign "$IDENTITY" --timestamp=none "$APP"
 
 echo "→ Eski FanMon kalıntıları temizleniyor…"
 launchctl bootout "gui/$(id -u)/com.fanmon.agent" 2>/dev/null || true
@@ -93,6 +103,9 @@ cp -R "$APP" "$DEST"
 
 echo "→ Girişte otomatik başlatma kuruluyor…"
 "$DEST/Contents/MacOS/$APP_NAME" --install-login-item
+
+# Launchpad/Spotlight build kopyasini ikinci uygulama gibi gostermesin.
+rm -rf "$BUILD_DIR"
 
 echo "✓ Kuruldu: $DEST"
 echo "$DEST"
